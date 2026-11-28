@@ -13,12 +13,15 @@ class recall_Candidate:
     signals: tuple[dict,...]
     deadline: int
     source_revision: int
+    calibration_version: str = ''
+    calibration_scope: str = 'shared'
 
     def public(self):
         return {'reference': self.reference, 'area': self.area, 'prediction': self.prediction,
                 'band': self.band, 'request': self.request, 'priority': self.priority, 'reasons': self.reasons,
                 'cutoff': self.cutoff, 'signals': self.signals, 'deadline': self.deadline,
-                'source_revision': self.source_revision}
+                'source_revision': self.source_revision,
+                'calibration_version': self.calibration_version, 'calibration_scope': self.calibration_scope}
 
 @dataclass(frozen=True, slots=True)
 class recall_Placement:

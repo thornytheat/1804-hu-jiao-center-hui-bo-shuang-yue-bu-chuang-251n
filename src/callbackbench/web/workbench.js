@@ -53,10 +53,21 @@ function table(headers, values) {
 }
 function renderModel() {
   const {evidence}=active;
-  const {validation,calibration,shift}=evidence;
+  const {validation,calibration,shift,release}=evidence;
+  const decisionLabels={ADOPTED:'换版',SHARED:'沿用'};
+  const releaseReasonLabels={HOLDOUT_BETTER_LOSS_AND_COVERAGE:'留出更优',HOLDOUT_LOSS_NOT_BETTER:'留出未更优',
+    HOLDOUT_COVERAGE_WORSE:'区间覆盖下降',HOLDOUT_GAIN_WITHIN_NOISE:'增益在噪声内',HOLDOUT_TOO_SHORT:'留出样本不足',
+    AREA_CALIBRATION_LOW_SUPPORT:'区内校准样本不足',AREA_CALIBRATION_NOT_VALIDATED:'区内校准未通过',
+    NO_MATURE_HOLDOUT:'没有成熟留出结果'};
   $('model-contents').replaceChildren(
     node('p',`${evidence.model.estimator} · 训练 ${evidence.model.training_count} 笔 · 校准 ${calibration.samples} 笔 · 留出 ${validation.count} 笔`),
-    node('p',`历史基线 ${formatted(validation.baseline)} · 区间覆盖 ${validation.covered} / ${validation.count} · 分布外 ${shift.outside}`),
+    node('p',`校准版本 ${release.version} · 换版 ${release.adopted.length} 个辖区 · 历史基线 ${formatted(validation.baseline)} · 区间覆盖 ${validation.covered} / ${validation.count} · 分布外 ${shift.outside}`),
+    node('p',`留出误差 ${formatted(evidence.incumbent_validation.model)}（共用）→ ${formatted(validation.model)}（换版后）`),
+    table(['分区','版本','留出','共用/换版误差','覆盖','依据'],release.areas.map(item=>[
+      item.area,decisionLabels[item.decision]||item.decision,item.holdout.count,
+      `${formatted(item.baseline.loss)} / ${item.candidate?formatted(item.candidate.loss):'—'}`,
+      `${item.baseline.covered} / ${item.candidate?item.candidate.covered:'—'}`,
+      reasonLabels[item.reason]||releaseReasonLabels[item.reason]||item.reason])),
     table(['分区','留出','误差'],validation.strata.map(item=>[item.area,item.n,formatted(item.loss)])),
     table(['漂移特征','PSI','待办'],shift.features.slice(0,4).map(item=>[item.feature,formatted(item.psi),item.live_count])));
 }
@@ -86,7 +97,8 @@ async function inspect(reference){
   record.replaceChildren(title,node('p',`${statusLabels[entry.state]} · ${reasons}`));
   const evidence=node('dl',undefined,'evidence-grid');
   for(const [term,measure] of [[catalog.outcome,forecast(entry.prediction)],['适用区间',entry.band.map(forecast).join('–')],
-    ['请求 / 预留',`${entry.request} / ${entry.units}`],['处置窗口',`${entry.deadline} 分钟`]]){
+    ['请求 / 预留',`${entry.request} / ${entry.units}`],['处置窗口',`${entry.deadline} 分钟`],
+    ['校准版本',`${entry.calibration_version} · ${entry.calibration_scope==='area'?'区内校准':'共用校准'}`]]){
     const group=node('div');group.append(node('dt',term),node('dd',measure));evidence.append(group);
   }
   record.append(evidence);

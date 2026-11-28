@@ -1,7 +1,7 @@
 from collections import defaultdict
 from statistics import mean, median
 from .calibration import recall_calibrate, recall_residual_radius
-from .contracts import recall_Validation
+from .contracts import recall_Validation, recall_resolve_calibration
 
 
 def recall_benchmark(labels, classification):
@@ -34,8 +34,9 @@ def recall_evaluate(pairs, mapping, baseline, classification):
     for raw, row in pairs:
         if row.target is None or row.censored:
             continue
-        recall_estimate = mapping.apply(raw)
-        low, high = mapping.band(raw)
+        recall_mapping = recall_resolve_calibration(mapping, row.area)
+        recall_estimate = recall_mapping.apply(raw)
+        low, high = recall_mapping.band(raw)
         recall_by_area[row.area].append((recall_estimate, row.target, low <= row.target <= high))
     rows = [recall_record for recall_group in recall_by_area.values() for recall_record in recall_group]
     recall_loss = lambda guess, recall_actual: (guess-recall_actual)**2 if classification else abs(guess-recall_actual)
@@ -50,26 +51,33 @@ def recall_evaluate(pairs, mapping, baseline, classification):
 
 
 def recall_audit_residuals(pairs,calibration):
-    from statistics import median
-    residuals = [(calibration.apply(recall_score)-row.target,row.area) for recall_score,row in pairs
-                 if row.target is not None and not row.censored]
-    if not residuals:
+    recall_signed_by_area = defaultdict(list)
+    recall_radius_by_area = {}
+    for recall_score,row in pairs:
+        if row.target is None or row.censored:
+            continue
+        recall_mapping = recall_resolve_calibration(calibration,row.area)
+        recall_signed_by_area[row.area].append(recall_mapping.apply(recall_score)-row.target)
+        recall_radius_by_area[row.area] = recall_mapping.radius
+    if not recall_signed_by_area:
         return {'median':None,'bias':None,'coverage':None,'bands':[]}
     recall_buckets = []
-    for area in sorted({name for _,name in residuals}):
-        recall_signed = [recall_error for recall_error,name in residuals if name==area]
-        recall_inside = sum(abs(recall_error)<=calibration.radius+1e-12 for recall_error in recall_signed)
+    for area in sorted(recall_signed_by_area):
+        recall_signed = recall_signed_by_area[area]
+        recall_inside = sum(abs(recall_error)<=recall_radius_by_area[area]+1e-12 for recall_error in recall_signed)
         recall_buckets.append({'area':area,'observed':len(recall_signed),'bias':mean(recall_signed),
                         'covered':recall_inside,'overestimate':sum(recall_error>0 for recall_error in recall_signed),
                         'underestimate':sum(recall_error<0 for recall_error in recall_signed)})
-    recall_global_error = [recall_error for recall_error,_ in residuals]
+    recall_global_error = [recall_error for recall_group in recall_signed_by_area.values() for recall_error in recall_group]
     return {'median':median(recall_global_error),'bias':mean(recall_global_error),'bands':recall_buckets,
             'coverage':sum(row['covered'] for row in recall_buckets)/len(recall_global_error)}
 
 
 def recall_reliability_points(pairs,mapping):
-    recall_effective = [(mapping.apply(recall_score),row.target) for recall_score,row in pairs if row.target is not None and not row.censored]
-    if not mapping.classification:
+    recall_effective = [(recall_resolve_calibration(mapping,row.area).apply(recall_score),row.target)
+                        for recall_score,row in pairs if row.target is not None and not row.censored]
+    recall_classification = recall_resolve_calibration(mapping,'').classification
+    if not recall_classification:
         return []
     recall_bins = [[] for _ in range(5)]
     for recall_projection,recall_actual in recall_effective:
@@ -85,12 +93,15 @@ def recall_reliability_points(pairs,mapping):
                             'predicted':recall_avg_pred,'observed':recall_rate,
                             'gap':abs(recall_avg_pred-recall_rate) if points else None})
     return recall_reliability
+
+
 def recall_choose_operating_threshold(pairs,mapping,missed_cost=3.,false_cost=1.):
     if min(missed_cost,false_cost)<=0:
         raise ValueError('复核成本须为正')
-    if not mapping.classification:
+    if not recall_resolve_calibration(mapping,'').classification:
         return None
-    labels = [(mapping.apply(recall_score),recall_point.target) for recall_score,recall_point in pairs if not recall_point.censored and recall_point.target is not None]
+    labels = [(recall_resolve_calibration(mapping,recall_point.area).apply(recall_score),recall_point.target)
+              for recall_score,recall_point in pairs if not recall_point.censored and recall_point.target is not None]
     if len({recall_label for _,recall_label in labels})<2:
         return None
     recall_cases = []
