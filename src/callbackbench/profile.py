@@ -1,0 +1,14 @@
+recall_TITLE = '呼叫中心回拨爽约补窗'
+recall_ROLE = '客服班组排班员'
+recall_DOCUMENT = '预约回拨单'
+recall_OUTCOME = '爽约概率'
+recall_UNIT = '概率'
+recall_ACTION = '安排二次回拨'
+recall_HOLD = '人工复核联系许可'
+recall_BASE_CAPACITY = 150
+recall_CAPACITY_LABEL = '回拨坐席分钟'
+recall_AREA_NAMES = ('售后组', '账务组', '通用组')
+recall_BRIEF = '回拨服务按历史漏接率分派，联系许可与约定时段冲突时转人工。'
+recall_FIELDS = (('wait_time', '已等待时长', '2', '42'), ('missed', '往期漏接次数', '0', '8'), ('callback_gap', '时段跨度', '1', '24'), ('ticket_age', '工单年龄', '0', '32'))
+recall_ALGORITHM = 'bayes'
+recall_CLASSIFICATION = True
